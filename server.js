@@ -233,6 +233,13 @@ const server = http.createServer(async (req, res) => {
     return sendJSON(res, 200, { success: deleted });
   }
 
+  // 12.1 LOOKBOOK: RESETAR PARA DATA.JS
+  if (pathname === '/api/lookbook/reset' && method === 'POST') {
+    const TramaData = require('./js/data.js');
+    TramaDB.lookbook.resetToData(TramaData.lookbook || []);
+    return sendJSON(res, 200, { success: true, message: "Lookbook sincronizado com js/data.js" });
+  }
+
   // 13. PEDIDOS SOB ENCOMENDA: LISTAR
   if (pathname === '/api/orders' && method === 'GET') {
     const orders = TramaDB.orders.list();

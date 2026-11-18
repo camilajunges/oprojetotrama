@@ -527,6 +527,19 @@ const TramaDB = {
         return true;
       }
       return false;
+    },
+
+    resetToData: function(looksArray) {
+      if (isNativeSqlite && db) {
+        db.prepare('DELETE FROM lookbook').run();
+        if (Array.isArray(looksArray)) {
+          for (const l of looksArray) {
+            this.save(l);
+          }
+        }
+        return true;
+      }
+      return false;
     }
   },
 

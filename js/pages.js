@@ -1380,6 +1380,7 @@ const TramaPages = {
               <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; justify-content: center; font-size: 13px;">
                 Entrar no Painel do Ateliê →
               </button>
+              <p style="font-size: 12px; color: var(--apres-ski); margin-top: 10px; text-align: center;">💡 Senha padrão do Ateliê: <strong>admin</strong> ou <strong>trama2026</strong></p>
             </form>
           </div>
 
@@ -1615,9 +1616,12 @@ const TramaPages = {
                 <h2 class="caps-label" style="font-size: 14px;">Ensaios Fotográficos do Lookbook</h2>
                 <p style="font-size: 13px; color: var(--apres-ski);">Adicione fotos conceituais dos looks e vincule quais peças do catálogo aparecem em cada imagem.</p>
               </div>
-              <div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button class="btn btn-primary btn-sm" onclick="TramaApp.openLookEditor()">
                   + Novo Ensaio do Lookbook
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="TramaStore.reloadLookbookFromData()" title="Descarta cache e recarrega os ensaios do arquivo js/data.js">
+                  🔄 Recarregar do data.js
                 </button>
               </div>
             </div>
@@ -1851,18 +1855,25 @@ const TramaPages = {
 
     return `
       <div class="container section-spacing-sm">
-        ${isAdmin ? `
-          <div style="background: var(--midnight); color: var(--offwhite); padding: 14px 20px; margin-bottom: 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-            <div>
-              <span style="color: var(--vinho-400); font-weight: 700; font-size: 13px;">👑 Modo Administradora:</span>
-              <span style="font-size: 13px; color: var(--arctic);">Você pode adicionar novos ensaios ou editar as fotos e peças do Lookbook.</span>
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap;">
+          ${isAdmin ? `
+            <div style="background: var(--midnight); color: var(--offwhite); padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; flex-wrap: wrap;">
+              <div>
+                <span style="color: var(--vinho-400); font-weight: 700; font-size: 13px;">👑 Modo Administradora:</span>
+                <span style="font-size: 13px; color: var(--arctic);">Você pode editar qualquer ensaio, trocar fotografias e vincular peças.</span>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn btn-primary btn-sm" onclick="TramaApp.openLookEditor()">+ Novo Ensaio</button>
+                <a href="#/admin?tab=lookbook" class="btn btn-secondary btn-sm" style="color: var(--offwhite); border-color: var(--slopes);">Painel do Ateliê</a>
+                <button class="btn btn-secondary btn-sm" style="color: var(--arctic); border-color: var(--slopes);" onclick="TramaStore.reloadLookbookFromData()" title="Descarta cache e recarrega os ensaios do arquivo js/data.js">🔄 Recarregar do data.js</button>
+              </div>
             </div>
-            <div style="display: flex; gap: 10px; align-items: center;">
-              <button class="btn btn-primary btn-sm" onclick="TramaApp.openLookEditor()">+ Novo Ensaio</button>
-              <a href="#/admin" class="btn btn-secondary btn-sm" style="color: var(--offwhite); border-color: var(--slopes);">Painel do Ateliê</a>
-            </div>
-          </div>
-        ` : ''}
+          ` : `
+            <button class="btn btn-secondary btn-sm" onclick="TramaApp.quickAdminLoginForLookbook()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+              🔒 Gerenciar Lookbook (Entrar no Ateliê)
+            </button>
+          `}
+        </div>
 
         <div class="text-center" style="max-width: 680px; margin: 0 auto 48px auto;">
           <span class="caps-label text-muted">Campanhas Visuais</span>
@@ -1895,12 +1906,16 @@ const TramaPages = {
                   </div>
                 </div>
 
-                ${isAdmin ? `
-                  <div style="margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--slopes); display: flex; gap: 10px;">
-                    <button class="btn btn-secondary btn-sm" onclick="TramaApp.openLookEditor('${lb.id}')">✏️ Editar Este Ensaio</button>
-                    <button class="btn btn-secondary btn-sm" style="color: var(--vinho-500); border-color: var(--vinho-500);" onclick="TramaApp.deleteLookPrompt('${lb.id}')">🗑️ Excluir Ensaio</button>
-                  </div>
-                ` : ''}
+                <div style="margin-top: 20px; padding-top: 16px; border-top: 1px dashed var(--slopes); display: flex; gap: 10px; flex-wrap: wrap;">
+                  <button class="btn btn-secondary btn-sm" onclick="TramaApp.triggerEditLook('${lb.id}')">
+                    ✏️ Editar Este Ensaio
+                  </button>
+                  ${isAdmin ? `
+                    <button class="btn btn-secondary btn-sm" style="color: var(--vinho-500); border-color: var(--vinho-500);" onclick="TramaApp.deleteLookPrompt('${lb.id}')">
+                      🗑️ Excluir Ensaio
+                    </button>
+                  ` : ''}
+                </div>
               </div>
             </div>
           `).join('')}

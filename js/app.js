@@ -712,6 +712,45 @@ const TramaApp = {
   // --------------------------------------------------------------------------
   currentEditingLookImage: null,
 
+  triggerEditLook: function(lookId) {
+    if (TramaStore.isAdminLoggedIn()) {
+      this.openLookEditor(lookId);
+      return;
+    }
+
+    // Se ainda não estiver autenticada como admin, solicita a senha de administradora
+    const pass = prompt("Para editar este ensaio do Lookbook, digite a senha da administradora:\n(E-mail: oprojetotrama@gmail.com | Senha padrão: admin)");
+    if (!pass) return;
+
+    const success = TramaStore.adminLogin('oprojetotrama@gmail.com', pass);
+    if (success) {
+      this.updateAdminHeaderBadge();
+      this.showToast("👑 Acesso autorizado! Abrindo editor do ensaio...");
+      this.openLookEditor(lookId);
+    } else {
+      this.showToast("Senha incorreta. Acesso restrito ao ateliê.", "error");
+    }
+  },
+
+  quickAdminLoginForLookbook: function() {
+    if (TramaStore.isAdminLoggedIn()) {
+      this.openLookEditor();
+      return;
+    }
+
+    const pass = prompt("Digite a senha da administradora para gerenciar o Lookbook:\n(E-mail: oprojetotrama@gmail.com | Senha padrão: admin)");
+    if (!pass) return;
+
+    const success = TramaStore.adminLogin('oprojetotrama@gmail.com', pass);
+    if (success) {
+      this.updateAdminHeaderBadge();
+      this.showToast("👑 Modo Administradora ativado! Agora você pode editar qualquer ensaio.");
+      this.refreshCurrentRoute();
+    } else {
+      this.showToast("Senha incorreta. Acesso restrito ao ateliê.", "error");
+    }
+  },
+
   openLookEditor: function(lookId = null) {
     if (!TramaStore.isAdminLoggedIn()) {
       this.showToast("Apenas a administradora pode gerenciar o lookbook. Faça login para continuar.", "error");
@@ -794,7 +833,7 @@ const TramaApp = {
     this.showToast("Otimizando fotografia do ensaio...");
 
     try {
-      const compressedDataUrl = await TramaStore.compressImageFile(file, 1400, 0.85);
+      const compressedDataUrl = await TramaStore.compressImageFile(file, 1000, 0.78);
       this.currentEditingLookImage = compressedDataUrl;
 
       const previewImg = document.getElementById('edit-look-image-preview');
@@ -873,7 +912,20 @@ const TramaApp = {
     const id = idInput ? idInput.value.trim() : '';
     const title = titleInput ? titleInput.value.trim() : '';
     const subtitle = subtitleInput ? subtitleInput.value.trim() : '';
-    const image = this.currentEditingLookImage || (urlInput ? urlInput.value.trim() : '');
+    
+    // Resolução inteligente da imagem:
+    // 1. Se o usuário subiu foto nova do computador (base64 data:), usa ela.
+    // 2. Se digitou uma URL no campo, usa a URL digitada.
+    // 3. Caso contrário, mantém a imagem anterior.
+    const typedUrl = urlInput ? urlInput.value.trim() : '';
+    let image = '';
+    if (this.currentEditingLookImage && this.currentEditingLookImage.startsWith('data:')) {
+      image = this.currentEditingLookImage;
+    } else if (typedUrl) {
+      image = typedUrl;
+    } else {
+      image = this.currentEditingLookImage || '';
+    }
 
     if (!title) {
       this.showToast("Informe o título do ensaio.", "error");

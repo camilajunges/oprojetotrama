@@ -154,9 +154,10 @@ const TramaStore = {
         this.saveCatalog(false);
       }
 
-      // 2.1 Carregar Lookbook Salvo
+      // 2.1 Carregar Lookbook Salvo (apenas se houver personalização via CMS)
+      const isCustomLookbook = this._getStorage('trama_lookbook_custom') === 'true';
       const savedLookbook = this._getStorage('trama_lookbook');
-      if (savedLookbook) {
+      if (isCustomLookbook && savedLookbook) {
         try {
           const lb = JSON.parse(savedLookbook);
           if (Array.isArray(lb) && lb.length > 0) {
@@ -165,8 +166,6 @@ const TramaStore = {
         } catch (e) {
           console.warn("Erro ao ler lookbook salvo:", e);
         }
-      } else {
-        this.saveLookbook(false);
       }
 
       // 3. Carregar Conteúdos do Site
@@ -614,6 +613,7 @@ const TramaStore = {
         ...TramaData.lookbook[existingIndex],
         ...lookData
       };
+      this._setStorage('trama_lookbook_custom', 'true');
       this.saveLookbook(true);
       if (typeof fetch !== 'undefined') {
         fetch(`${this.apiBaseUrl}/api/lookbook`, {
@@ -632,6 +632,7 @@ const TramaStore = {
         items: Array.isArray(lookData.items) ? lookData.items : []
       };
       TramaData.lookbook.push(newLook);
+      this._setStorage('trama_lookbook_custom', 'true');
       this.saveLookbook(true);
       if (typeof fetch !== 'undefined') {
         fetch(`${this.apiBaseUrl}/api/lookbook`, {
@@ -649,6 +650,7 @@ const TramaStore = {
     const index = TramaData.lookbook.findIndex(l => l.id === lookId);
     if (index > -1) {
       const removed = TramaData.lookbook.splice(index, 1)[0];
+      this._setStorage('trama_lookbook_custom', 'true');
       this.saveLookbook(true);
       if (typeof fetch !== 'undefined') {
         fetch(`${this.apiBaseUrl}/api/lookbook/${lookId}`, { method: 'DELETE' }).catch(() => {});
@@ -658,9 +660,22 @@ const TramaStore = {
     return null;
   },
 
+  reloadLookbookFromData: function() {
+    this._removeStorage('trama_lookbook');
+    this._removeStorage('trama_lookbook_custom');
+    if (typeof fetch !== 'undefined') {
+      fetch(`${this.apiBaseUrl}/api/lookbook/reset`, { method: 'POST' }).catch(() => {});
+    }
+    if (typeof TramaApp !== 'undefined') {
+      TramaApp.showToast("Lookbook sincronizado diretamente com o arquivo js/data.js!");
+      TramaApp.refreshCurrentRoute();
+    }
+  },
+
   resetCatalogToDefaults: function() {
     this._removeStorage('trama_catalog');
     this._removeStorage('trama_lookbook');
+    this._removeStorage('trama_lookbook_custom');
     this._removeStorage('trama_site_content');
     location.reload();
   },
