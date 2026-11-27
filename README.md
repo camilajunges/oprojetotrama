@@ -13,10 +13,9 @@ A vitrine pública da loja é **100% limpa e exclusiva para os clientes**: visit
 As ferramentas de alteração e adição de peças estão **bloqueadas para a conta de administradora**.
 
 ### 1. Como a Administradora Acessa o Painel:
-- No rodapé da loja, há um link discreto **`Acesso Ateliê`** (ou acesse diretamente pelo link `index.html#/admin`).
+- No rodapé da loja, há um link discreto **`Acesso Ateliê`** .
 - Digite os dados da sua conta de administradora:
   - **E-mail padrão:** `oprojetotrama@gmail.com` (ou usuário `admin`)
-  - **Senha padrão:** `trama2026` (ou `admin`)
 - Clique em **Entrar no Painel do Ateliê**.
 
 ### 2. Como Alterar o E-mail e Senha da Administradora:
