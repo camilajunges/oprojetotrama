@@ -286,15 +286,29 @@ const TramaStore = {
         }
       }
 
-      // 3. Sincronizar Lista de Clientes do Banco SQLite
-      const custRes = await fetch(`${this.apiBaseUrl}/api/customers`);
-      if (custRes.ok) {
-        const dbCustomers = await custRes.json();
-        if (Array.isArray(dbCustomers) && dbCustomers.length > 0) {
-          this.state.customers = dbCustomers;
-          this._setStorage('trama_customers', JSON.stringify(dbCustomers));
+      // 3. Sincronizar Conteúdos do Site
+      try {
+        const contentRes = await fetch(`${this.apiBaseUrl}/api/site-content`);
+        if (contentRes.ok) {
+          const data = await contentRes.json();
+          if (data && data.content && typeof data.content === 'object') {
+            this.state.siteContent = { ...this.state.siteContent, ...data.content };
+            this._setStorage('trama_site_content', JSON.stringify(this.state.siteContent));
+          }
         }
-      }
+      } catch (e) {}
+
+      // 4. Sincronizar Lista de Clientes do Banco SQLite
+      try {
+        const custRes = await fetch(`${this.apiBaseUrl}/api/customers`);
+        if (custRes.ok) {
+          const dbCustomers = await custRes.json();
+          if (Array.isArray(dbCustomers) && dbCustomers.length > 0) {
+            this.state.customers = dbCustomers;
+            this._setStorage('trama_customers', JSON.stringify(dbCustomers));
+          }
+        }
+      } catch (e) {}
 
       this.notifyUpdate('dbSync');
     } catch (e) {
@@ -489,6 +503,118 @@ const TramaStore = {
     });
   },
 
+  // Upload persistente de imagem para a nuvem (Vercel -> Supabase Storage) ou servidor local
+  uploadImageToCloud: async function(dataUrl, folder = 'uploads', filename = '') {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) {
+      return { url: dataUrl, uploadedToCloud: true };
+    }
+    if (typeof fetch === 'undefined' || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
+      return { url: dataUrl, uploadedToCloud: false, offline: true };
+    }
+
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/api/upload`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl, folder, filename })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json && json.url) {
+        return { url: json.url, uploadedToCloud: true };
+      }
+      const errMsg = (json && json.error) || `Erro HTTP ${res.status}`;
+      console.warn('[Upload] Falha ao enviar imagem para a nuvem:', errMsg);
+      return { url: dataUrl, uploadedToCloud: false, error: errMsg };
+    } catch (err) {
+      console.warn('[Upload] Servidor indisponível para upload:', err);
+      return { url: dataUrl, uploadedToCloud: false, error: err.message };
+    }
+  },
+
+  _ensureCloudImages: async function(images, folder = 'products') {
+    if (!Array.isArray(images)) return [];
+    const out = [];
+    for (let i = 0; i < images.length; i++) {
+      const img = images[i];
+      if (typeof img === 'string' && img.startsWith('data:')) {
+        const uploaded = await this.uploadImageToCloud(img, folder, `img-${i + 1}.jpg`);
+        out.push(uploaded.url);
+      } else {
+        out.push(img);
+      }
+    }
+    return out;
+  },
+
+  _persistProductToApi: async function(product) {
+    if (typeof fetch === 'undefined' || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
+      return;
+    }
+    try {
+      const resolvedImages = await this._ensureCloudImages(product.images || [], 'products');
+      const payload = { ...product, images: resolvedImages };
+
+      // Atualiza também no catálogo local com as URLs da nuvem (economiza espaço no localStorage)
+      const idx = TramaData.products.findIndex(p => p.id === payload.id);
+      if (idx > -1) {
+        TramaData.products[idx] = { ...TramaData.products[idx], images: resolvedImages };
+        this.saveCatalog(false);
+      }
+
+      const res = await fetch(`${this.apiBaseUrl}/api/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        console.error('[API /api/products] Erro ao salvar em produção:', errJson);
+        if (typeof TramaApp !== 'undefined') {
+          TramaApp.showToast(`Aviso: salvo apenas neste navegador. Erro no servidor: ${errJson.error || res.status}`, 'error');
+        }
+      }
+    } catch (err) {
+      console.warn('[API /api/products] Erro de rede ao sincronizar:', err);
+    }
+  },
+
+  _persistLookToApi: async function(look) {
+    if (typeof fetch === 'undefined' || (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
+      return;
+    }
+    try {
+      let resolvedImage = look.image;
+      if (typeof resolvedImage === 'string' && resolvedImage.startsWith('data:')) {
+        const uploaded = await this.uploadImageToCloud(resolvedImage, 'lookbook', `${look.id || 'look'}.jpg`);
+        resolvedImage = uploaded.url;
+      }
+      const payload = { ...look, image: resolvedImage };
+
+      const idx = (TramaData.lookbook || []).findIndex(l => l.id === payload.id);
+      if (idx > -1) {
+        TramaData.lookbook[idx] = { ...TramaData.lookbook[idx], image: resolvedImage };
+        this.saveLookbook(false);
+      }
+
+      const res = await fetch(`${this.apiBaseUrl}/api/lookbook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        console.error('[API /api/lookbook] Erro ao salvar em produção:', errJson);
+        if (typeof TramaApp !== 'undefined') {
+          TramaApp.showToast(`Aviso: look salvo apenas neste navegador. Erro no servidor: ${errJson.error || res.status}`, 'error');
+        }
+      }
+    } catch (err) {
+      console.warn('[API /api/lookbook] Erro de rede ao sincronizar:', err);
+    }
+  },
+
   // --------------------------------------------------------------------------
   // GERENCIAMENTO DE PEÇAS & PERSISTÊNCIA (CMS EXCLUSIVO DA DONA)
   // --------------------------------------------------------------------------
@@ -520,13 +646,7 @@ const TramaStore = {
         ...productData
       };
       this.saveCatalog(true);
-      if (typeof fetch !== 'undefined') {
-        fetch(`${this.apiBaseUrl}/api/products`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(TramaData.products[existingIndex])
-        }).catch(() => {});
-      }
+      this._persistProductToApi(TramaData.products[existingIndex]);
       return { action: 'updated', product: TramaData.products[existingIndex] };
     } else {
       // Adicionar nova peça
@@ -561,13 +681,7 @@ const TramaStore = {
 
       TramaData.products.unshift(newProduct);
       this.saveCatalog(true);
-      if (typeof fetch !== 'undefined') {
-        fetch(`${this.apiBaseUrl}/api/products`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newProduct)
-        }).catch(() => {});
-      }
+      this._persistProductToApi(newProduct);
       return { action: 'created', product: newProduct };
     }
   },
@@ -615,13 +729,7 @@ const TramaStore = {
       };
       this._setStorage('trama_lookbook_custom', 'true');
       this.saveLookbook(true);
-      if (typeof fetch !== 'undefined') {
-        fetch(`${this.apiBaseUrl}/api/lookbook`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(TramaData.lookbook[existingIndex])
-        }).catch(() => {});
-      }
+      this._persistLookToApi(TramaData.lookbook[existingIndex]);
       return { action: 'updated', look: TramaData.lookbook[existingIndex] };
     } else {
       const newLook = {
@@ -634,13 +742,7 @@ const TramaStore = {
       TramaData.lookbook.push(newLook);
       this._setStorage('trama_lookbook_custom', 'true');
       this.saveLookbook(true);
-      if (typeof fetch !== 'undefined') {
-        fetch(`${this.apiBaseUrl}/api/lookbook`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(newLook)
-        }).catch(() => {});
-      }
+      this._persistLookToApi(newLook);
       return { action: 'created', look: newLook };
     }
   },
@@ -688,6 +790,13 @@ const TramaStore = {
     try {
       this._setStorage('trama_site_content', JSON.stringify(this.state.siteContent));
       this.notifyUpdate('siteContent');
+      if (typeof fetch !== 'undefined' && !(typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')) {
+        fetch(`${this.apiBaseUrl}/api/site-content`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(this.state.siteContent)
+        }).catch(() => {});
+      }
     } catch (e) {
       console.error("Erro ao salvar conteúdos:", e);
     }

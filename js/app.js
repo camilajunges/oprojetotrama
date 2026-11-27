@@ -32,7 +32,7 @@ const TramaApp = {
       if (topic === 'cart') {
         this.renderDrawerContent();
       }
-      if (topic === 'catalog' || topic === 'lookbook' || topic === 'siteContent' || topic === 'adminAuth') {
+      if (topic === 'catalog' || topic === 'lookbook' || topic === 'siteContent' || topic === 'adminAuth' || topic === 'dbSync') {
         this.refreshCurrentRoute();
       }
     });
@@ -442,19 +442,28 @@ const TramaApp = {
     }
     if (!files || files.length === 0) return;
 
-    this.showToast(`Processando e otimizando ${files.length} foto(s)...`);
+    this.showToast(`Processando e enviando ${files.length} foto(s)...`);
 
+    let cloudFailMsg = null;
     for (let i = 0; i < files.length; i++) {
       try {
         const compressedDataUrl = await TramaStore.compressImageFile(files[i], 1000, 0.82);
-        this.currentEditingImages.push(compressedDataUrl);
+        const uploaded = await TramaStore.uploadImageToCloud(compressedDataUrl, 'products', files[i].name);
+        if (!uploaded.uploadedToCloud && uploaded.error && !cloudFailMsg) {
+          cloudFailMsg = uploaded.error;
+        }
+        this.currentEditingImages.push(uploaded.url);
       } catch (err) {
         console.error("Erro no processamento da imagem:", err);
       }
     }
 
     this.renderEditingImagesPreview();
-    this.showToast("Foto(s) adicionada(s) à pré-visualização!");
+    if (cloudFailMsg) {
+      this.showToast(`Foto carregada localmente (nuvem indisponível: ${cloudFailMsg})`, "error");
+    } else {
+      this.showToast("Foto(s) enviada(s) e adicionada(s) à pré-visualização!");
+    }
     const fileInput = document.getElementById('edit-file-input');
     if (fileInput) fileInput.value = '';
   },
@@ -834,20 +843,29 @@ const TramaApp = {
 
     try {
       const compressedDataUrl = await TramaStore.compressImageFile(file, 1000, 0.78);
-      this.currentEditingLookImage = compressedDataUrl;
+      const uploaded = await TramaStore.uploadImageToCloud(compressedDataUrl, 'lookbook', file.name);
+      this.currentEditingLookImage = uploaded.url;
 
       const previewImg = document.getElementById('edit-look-image-preview');
       const statusText = document.getElementById('edit-look-image-status');
       const urlInput = document.getElementById('edit-look-image-url');
 
       if (previewImg) {
-        previewImg.src = compressedDataUrl;
+        previewImg.src = uploaded.url;
         previewImg.style.display = 'block';
       }
-      if (statusText) statusText.textContent = '✅ Foto do computador pronta para salvar';
-      if (urlInput) urlInput.value = '';
+      if (statusText) {
+        statusText.textContent = uploaded.uploadedToCloud
+          ? '✅ Foto enviada para a nuvem e pronta para salvar'
+          : '⚠️ Foto carregada apenas localmente (configure o Supabase)';
+      }
+      if (urlInput) urlInput.value = uploaded.uploadedToCloud ? uploaded.url : '';
 
-      this.showToast("Fotografia otimizada com sucesso!");
+      if (!uploaded.uploadedToCloud && uploaded.error) {
+        this.showToast(`Aviso: nuvem indisponível (${uploaded.error})`, "error");
+      } else {
+        this.showToast("Fotografia otimizada e enviada com sucesso!");
+      }
     } catch (err) {
       console.error("Erro ao comprimir imagem do look:", err);
       this.showToast("Não foi possível processar a imagem.", "error");

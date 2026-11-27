@@ -230,3 +230,6 @@ if (typeof window !== 'undefined') {
 } else if (typeof globalThis !== 'undefined') {
   globalThis.TramaData = TramaData;
 }
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = TramaData;
+}

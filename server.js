@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const url = require('url');
+const crypto = require('crypto');
 const TramaDB = require('./db.js');
 
 const PORT = process.env.PORT || 3000;
@@ -85,6 +86,42 @@ const server = http.createServer(async (req, res) => {
   // 1. STATUS E ESTATÍSTICAS DO ATELIÊ
   if (pathname === '/api/stats' && method === 'GET') {
     return sendJSON(res, 200, TramaDB.getStats());
+  }
+
+  // 1.1 UPLOAD DE IMAGEM (LOCAL: salva em assets/uploads/ e retorna URL pública)
+  if (pathname === '/api/upload' && method === 'POST') {
+    const body = await parseBody(req);
+    const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec((body && body.dataUrl) || '');
+    if (!match) {
+      return sendJSON(res, 400, { error: 'Formato de imagem inválido.' });
+    }
+    const mime = match[1];
+    const extMap = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
+    const ext = extMap[mime] || 'jpg';
+    const folder = String(body.folder || 'uploads').replace(/[^a-zA-Z0-9_-]/g, '') || 'uploads';
+    const uploadDir = path.join(PUBLIC_DIR, 'assets', 'uploads', folder);
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const fileName = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(uploadDir, fileName), Buffer.from(match[2], 'base64'));
+    return sendJSON(res, 200, { success: true, url: `/assets/uploads/${folder}/${fileName}` });
+  }
+
+  // 1.2 CONTEÚDO DO SITE (Banners, Hero, Avisos)
+  if (pathname === '/api/site-content') {
+    const contentFile = path.join(PUBLIC_DIR, 'data', 'site-content.json');
+    if (method === 'GET') {
+      try {
+        const content = fs.existsSync(contentFile) ? JSON.parse(fs.readFileSync(contentFile, 'utf8')) : null;
+        return sendJSON(res, 200, { content });
+      } catch {
+        return sendJSON(res, 200, { content: null });
+      }
+    }
+    if (method === 'POST') {
+      const body = await parseBody(req);
+      fs.writeFileSync(contentFile, JSON.stringify(body || {}, null, 2));
+      return sendJSON(res, 200, { success: true, content: body });
+    }
   }
 
   // 2. AUTENTICAÇÃO: LOGIN (CLIENTE OU ADMINISTRADORA)
